@@ -1,86 +1,57 @@
 ---
 name: telmoni
-description: Connects applications and coding-agent sessions to Telmoni, open-source monitoring for AI agents. Adds tracing of agent executions, model calls, tool calls and retrievals with the Telmoni SDKs (Python, TypeScript/JavaScript, Go, Rust) or an existing OpenTelemetry GenAI instrumentation, and installs and troubleshoots the Telmoni observability plugins for Claude Code, Codex and Antigravity. Use when the user mentions Telmoni, asks to trace, monitor or observe an AI agent or LLM application, to send OTLP traces to Telmoni, to record their coding agent's sessions, or asks why traces are not showing up in Telmoni.
+description: Installs, sets up and troubleshoots Telmoni, the command-line tool that puts the coding agents the user already works with behind one chat in the terminal or Zed’s Agent Panel over the Agent Client Protocol, and explains how to work in that chat, from moving between agents and saving memories every agent is given to undoing a turn and having another agent review, check or compete on a task. Use when the user mentions Telmoni or the `telmoni` command, wants several coding agents in one chat or to hand a task from one agent to another, or asks why Telmoni does not find, start or sign in to an agent.
 ---
 
 # Telmoni
 
-Telmoni records what an AI agent did as traces: each execution, its model calls and their tokens, its tool calls and retrievals. This skill connects one of two things to it. Decide which first.
+Telmoni is one chat in the terminal or Zed’s Agent Panel with the coding agents installed on the machine behind it. The `telmoni` command ([telmoni/telmoni](https://github.com/telmoni/telmoni)) starts each agent over the Agent Client Protocol, signed in as the user signed it in, and moves the chat from one agent to another when the user says. It runs no agent of its own, and the chat needs no account and no API key. Each agent calls its own vendor, and Telmoni keeps its chats, memories and evaluations on the machine.
 
-| The user wants to monitor | Do this |
-|---|---|
-| Their coding agent's own sessions (Claude Code, Codex, Antigravity) | Follow [Coding-agent plugins](references/plugins.md). No application code changes. |
-| An application they are building | Follow the workflow below. |
+If you are one of the agents in a Telmoni chat, do the work the chat sent you: this skill is for when the user asks about Telmoni itself.
 
-If "monitor my agent" could mean either, ask which. Installing this skill installs no plugin and no SDK by itself.
+Decide what the user wants first:
 
-## Workflow for an application
+| The user wants | Do this |
+| --- | --- |
+| Telmoni installed, or their agents found and added | Follow [Setup](references/setup.md) |
+| Several agents in one native Zed thread | Follow [Set up Zed](references/setup.md#set-up-zed) |
+| To do something in the chat, or to know why a chat command refused | Read [The chat](references/chat.md) |
+| Runs and evaluations to run the project's tests | Name the test command, as below |
+| Their workspaces on a Telmoni server | Follow *Signing in*, below |
 
-1. **Inspect** the language, dependency versions, where an agent execution starts and ends, the provider calls, streaming, existing telemetry, and how the process shuts down. Follow the repository's own instructions and its rules for adding dependencies.
-2. **Choose one route** per operation, so no model or tool call is recorded twice:
-   - Explicit instrumentation in Python, TypeScript/JavaScript, Go or Rust: read [SDK integration](references/sdks.md). This is the default.
-   - A framework that already emits OpenTelemetry GenAI spans, or a request for native OTLP: read [Framework and OTLP integration](references/otlp.md).
-3. **Configure** the endpoint and key (below).
-4. **Install the SDK and read the version you got.** The examples in [SDK integration](references/sdks.md) use the current source's names. The first published version, 0.2.0, names things differently and lacks some options: if that is what installed, use its [Versions](references/sdks.md#versions) table instead of copying an example. Then read the installed package's own signatures before writing any call: Python docstrings, the TypeScript `.d.ts` files, `go doc`, or the crate source under the Cargo registry. A published package carries no README.
-5. **Instrument** (below), preserving behavior: return values, raised errors, streaming and existing telemetry stay as they were.
-6. **Verify** (below), then **report**.
+## Rules
 
-For API details beyond the references, read the SDK's README and source or the docs in [telmoni/telmoni](https://github.com/telmoni/telmoni) (`sdk/<language>/`, `web/content/docs/`). Do not assume a checkout exists at a fixed path on the user's machine.
+- **Sign-ins are the user's.** Never run an agent's sign-in or `telmoni login` for them. Never ask for, accept or repeat a key, token or password, and never open the CLI's `credentials.json` or its Keychain item. Public setup for Claude Agent on a subscription awaits Anthropic's written approval. The project owner's own use continues.
+- **No API key.** Telmoni needs no API key, and never asks for one. Each agent uses the sign-in it already has, a subscription or a key. Never advise a key over a subscription.
+- **The chat is the user's to drive.** `telmoni chat` and `telmoni resume <CHAT>` open the user's own conversation with their agents, and the chat's commands, such as `/remember`, are typed at its prompt. `telmoni check` and `telmoni eval "<task>"` show what an agent would be sent and start only on the user's yes at an interactive terminal. Tell the user what to run or type. Do not run these yourself, even when you are one of the agents in their chat.
+- **What you can run:** `telmoni --help`, `telmoni agent scan`, `telmoni agent list` (it starts each agent added to ask what it can do, and sends no prompt), `telmoni resume` with no chat named, `telmoni eval list`, `telmoni eval show <NUMBER>`, `telmoni status`, `telmoni workspaces` and `telmoni config list`. Add only the agents the user chose.
+- **Ask first** before installing anything, the CLI or an adapter, and before `telmoni forget`, which deletes a chat's record, its snapshots and its runs' clones, or `telmoni logout`.
+- **Leave the records alone.** Chats, memories and evaluations are kept in the CLI's configuration directory, readable by the user alone: the absolute path in `TELMONI_CONFIG_DIR` where it is set, otherwise `~/.config/telmoni/` on Linux (`$XDG_CONFIG_HOME/telmoni/` where that is set) and `~/Library/Application Support/telmoni/` on macOS. They hold the user's prompts and parts of their code: read them only when the user asks, and prefer `telmoni resume`, `telmoni eval list` and the chat's `/memory`.
+- **Check the installed version.** The CLI changes quickly. Before telling the user a command, check `telmoni --help` or `telmoni <command> --help`, or `/help` in a chat. A command not listed there is not built: say so, and do not improvise one.
 
-## Configure
+## The project's test command
 
-| Variable | Value |
-|---|---|
-| `TELMONI_API_KEY` | A project API key with the `ingest` scope (**Send spans**), created by the user on the project's **API keys** page |
-| `TELMONI_ENDPOINT` | The deployment's machine endpoint, as a base URL such as `http://localhost:8082` |
-| `TELMONI_ENVIRONMENT`, `TELMONI_RELEASE` | Optional: where it runs and which version |
-| `TELMONI_ORG` | Only where the deployment needs an organization identifier |
+Runs and evaluations test what each agent left when the project names its test command in `.telmoni/settings.json`, in the folder the user runs Telmoni in, usually the repository's root:
 
-- The endpoint is never the console's URL and never ends in `/otlp/v1/traces`; the SDK adds the path. SDKs require HTTPS except for loopback hosts, and refuse redirects.
-- The key lives in the server-side environment. Never ask for it in chat, print it, log it, or put it in committed code or a client or browser bundle. Add placeholder names to an existing environment example file where the repository has one.
-- The SDKs do not read `OTEL_*` variables; a native OTLP exporter uses its own configuration ([OTLP](references/otlp.md)).
-- Ask the user for a missing endpoint or project while continuing with the changes that do not depend on it.
+```json
+{"test": "make check"}
+```
 
-## Instrument
+- Take the command from the project: its README, contributing guide, agent instructions or CI. Do not invent one; ask the user when none is clear.
+- `test` is the only setting read. The file is read each time a run or an evaluation is shown, and the command is shown in full before the yes that starts one.
+- Each test runs for up to 10 minutes in its own checkout of the files under test. The system shell inherits the user's environment, including their `PATH`, and the test code can reach their files and the network. The checkout starts without ignored build output. An evaluation also runs the command on the starting files for comparison.
+- The file belongs in the repository with the project's other settings.
 
-- **One client per process**, created once and reused.
-- **One root trace per agent execution**: one request, job or turn. Not one per process, and not one per conversation. Give it a stable agent name, and attach the application's own session and user ids so Telmoni can group traces. An internal id such as a customer number is right: the user id is hashed at ingest. Never an email address, a name or any other personal text.
-- **Wrap the real operations inside the root**: each model call, tool call and retrieval, with steps for meaningful stages. Use stable operation names.
-- **Record what the provider reported**: the requested model and provider, then the response model and token usage from the response. Leave usage unset where the provider gives none; never estimate it.
-- **Name the prompt** where the application has named, versioned prompts and the installed SDK has the option (the current source does; 0.2.0 does not): the model call's prompt name and version are metadata Telmoni compares versions by.
-- **A session id** only where the application already has one; leave it unset otherwise. Never invent one.
-- **Write the content calls once.** Passing messages or tool results, and calling `returned` and `answered`'s message fields, is safe with capture off: the SDK drops the content and keeps the counts. Do not leave them out to keep content private, and do not branch on the capture setting.
-- **Streaming**: keep the model call open until the stream is consumed, failed or cancelled, and record usage when the provider delivers it.
-- **Errors**: preserve results and re-raise failures. Python context managers and TypeScript callbacks record an escaping error; Go and Rust handles need the failure marked explicitly. Treat cancellation separately where the application exposes it.
-- **Lifetime**: end children before the root, and the root before flushing. Flush after short-lived work; shut down once at process teardown, never after each request on a shared client.
-- **The application's own OpenTelemetry**: the SDK owns a tracer provider beside the application's. Do not replace the global provider, and do not expect existing application spans to be exported by the SDK. Across services, use the SDK's inject and extract.
+## Signing in
 
-## Keep content private
+Signing in is for the workspaces on a Telmoni server alone. The chat, memories and evaluations never need it.
 
-Leave content capture off unless the user asks for it. It is off by default in every SDK: the config field `capture_content` (Python, Rust), `captureContent` (TypeScript) or `CaptureContent` (Go), and in current SDKs `TELMONI_CAPTURE_CONTENT=1` from the environment. Never set it unasked. Content (messages, tool payloads, retrieved text, exception messages and stacks) leaves the process only when that switch is on **and** the project's content mode is `on`; turning it on locally is not enough.
+1. Ask the user for their deployment's base URL. The CLI has no default: never guess one. A team can run its own server from [telmoni/telmoni-server](https://github.com/telmoni/telmoni-server).
+2. The user runs `telmoni login --endpoint <URL>` in their own terminal, opens the address it prints in a browser where they are signed in to the deployment, and types in the code it shows.
+3. `telmoni status` shows who is signed in, `telmoni workspaces` lists their workspaces, and `telmoni config set workspace <ID>` chooses one. No other command uses the chosen workspace yet.
 
-Metadata always travels: span names, tags, identifiers, scores and custom attributes are not covered by the content mask. Keep prompts, secrets, emails and other personal text out of them, and use opaque identifiers. Current SDKs also scrub secrets from content by default (`TELMONI_SCRUB_SECRETS=0` turns it off, `TELMONI_SCRUB_PII=1` turns personal-data scrubbing on): leave it as it is. It does not make arbitrary metadata safe, and SDK 0.2.0 has no scrubber at all.
-
-A third-party instrumentation may send content by default even where Telmoni drops it at ingest. Check its own client-side content setting; the project's content mode does not stop transmission.
-
-## Verify
-
-1. Run the repository's own checks for the code changed.
-2. Exercise one execution with a mocked provider or an existing cheap development path, with synthetic input and capture off. Do not make paid model calls or send customer content to demonstrate tracing.
-3. Read the SDK's warnings: it reports a refused batch, a rejected key or a bad endpoint once each. Python writes them to the `telmoni` logger, TypeScript to `console.warn`, Go to `slog` (or the `*slog.Logger` given to `WithLogger`), and Rust through `tracing::warn!` under the target `telmoni`, which shows only where the application has a subscriber. Fix what they name before adding retries or changing providers.
-4. Confirm the trace arrived. `flush` returns `False` or `false` in Python, TypeScript and Rust, and an `error` in Go, when a batch could not be sent: check it. A flush that succeeds still does not show what the server kept. Either the user checks the project's **Traces** page for the root, its nested calls, the model's usage and the error behavior, or, where the configured key also holds the `read` scope, read it back without printing the key:
-
-   ```sh
-   curl -fsS -H "Authorization: Bearer $TELMONI_API_KEY" \
-     "$TELMONI_ENDPOINT/v1/traces?agent=<agent-name>&days=1&limit=1"
-   ```
-
-   A `403` means the key has no `read` scope: ask the user to look instead.
+Exit status 4 means there is no usable session, and the user signs in again. The deployment serves the CLI's docs at `/docs/cli`.
 
 ## Report
 
-State the files changed, the checks run, the configuration the user still has to supply, and whether a trace was actually seen in Telmoni. Without credentials or a deployment, finish the code and say that delivery end to end is unverified.
-
-## Availability
-
-Telmoni is self-hosted only: there is no hosted service and no public docs site. Always set the deployment's endpoint explicitly (the SDKs, CLI and plugins have no default), and use the source docs in the repository (`web/content/docs` in `telmoni/telmoni`). If a package is missing from its registry, report that as a blocker; do not invent a package name or silently install from an unreleased checkout.
+Say what was installed or added, each agent's sign-in state as `telmoni agent list` reports it, what the user still has to do (install an adapter, sign in to an agent, approve a login), and which of the chat's features their machine cannot run yet, and why.
